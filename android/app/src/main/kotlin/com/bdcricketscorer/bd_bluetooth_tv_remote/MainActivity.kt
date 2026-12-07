@@ -150,6 +150,19 @@ class MainActivity : FlutterActivity() {
         if (!opened) {
             result.error("PROFILE_UNAVAILABLE", "This phone does not expose the Bluetooth HID Device profile.", null)
             pendingStart = null
+        } else {
+            // Do not leave the Flutter start button waiting forever if Android never
+            // delivers the HID profile ServiceListener callback.
+            mainHandler.postDelayed({
+                if (pendingStart === result) {
+                    pendingStart = null
+                    result.error(
+                        "PROFILE_TIMEOUT",
+                        "Android did not open the Bluetooth HID Device profile. This phone firmware may block third-party HID remotes.",
+                        null
+                    )
+                }
+            }, 15000)
         }
     }
 
@@ -166,8 +179,13 @@ class MainActivity : FlutterActivity() {
             val result = pendingStart
             pendingStart = null
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                result?.success("Permissions granted. Tap Start Bluetooth Remote again.")
-            } else result?.error("PERMISSION_DENIED", "Bluetooth permissions are required.", null)
+                if (result != null) {
+                    // Continue the original start request now that Android has granted permissions.
+                    startHid(result)
+                }
+            } else {
+                result?.error("PERMISSION_DENIED", "Bluetooth permissions are required.", null)
+            }
         }
     }
 
